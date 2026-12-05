@@ -1,0 +1,122 @@
+{
+  "venue_id": "demo-venue",
+  "name": "Demo Venue — Riverside Hall",
+  "zones": [
+    {
+      "zone_id": "OUT",
+      "name": "Outside",
+      "kind": "source",
+      "area_m2": 60,
+      "reference_density": 2.0,
+      "jam_density": 5.0,
+      "layout": { "x": 1, "y": 7, "w": 9, "h": 12 },
+      "geo_polygon": null
+    },
+    {
+      "zone_id": "ENT",
+      "name": "Entrance / Registration",
+      "kind": "queue",
+      "area_m2": 24,
+      "reference_density": 1.2,
+      "jam_density": 4.5,
+      "layout": { "x": 12, "y": 9, "w": 8, "h": 8 },
+      "geo_polygon": null
+    },
+    {
+      "zone_id": "HALL",
+      "name": "Main Hall",
+      "kind": "hall",
+      "area_m2": 160,
+      "reference_density": 0.9,
+      "jam_density": 4.0,
+      "layout": { "x": 22, "y": 4, "w": 14, "h": 18 },
+      "geo_polygon": null
+    },
+    {
+      "zone_id": "EXIT_A",
+      "name": "Exit A",
+      "kind": "exit",
+      "area_m2": 16,
+      "reference_density": 2.0,
+      "jam_density": 5.0,
+      "layout": { "x": 40, "y": 5, "w": 6, "h": 6 },
+      "geo_polygon": null
+    },
+    {
+      "zone_id": "EXIT_B",
+      "name": "Exit B",
+      "kind": "exit",
+      "area_m2": 16,
+      "reference_density": 2.0,
+      "jam_density": 5.0,
+      "layout": { "x": 40, "y": 15, "w": 6, "h": 6 },
+      "geo_polygon": null
+    }
+  ],
+  "connections": [
+    {
+      "conn_id": "door1",
+      "name": "Door 1",
+      "from_zone": "OUT",
+      "to_zone": "ENT",
+      "capacity_pps": 1.2,
+      "length_m": 3,
+      "queue_limit": 25
+    },
+    {
+      "conn_id": "door2",
+      "name": "Door 2 — registration",
+      "from_zone": "ENT",
+      "to_zone": "HALL",
+      "capacity_pps": 0.8,
+      "length_m": 4,
+      "per_staff_rate_pm": 4,
+      "is_service_point": true,
+      "queue_limit": 10
+    },
+    {
+      "conn_id": "exitA",
+      "name": "Exit A",
+      "from_zone": "HALL",
+      "to_zone": "EXIT_A",
+      "capacity_pps": 1.5,
+      "length_m": 5,
+      "queue_limit": 20
+    },
+    {
+      "conn_id": "exitB",
+      "name": "Exit B",
+      "from_zone": "HALL",
+      "to_zone": "EXIT_B",
+      "capacity_pps": 1.5,
+      "length_m": 5,
+      "queue_limit": 20
+    }
+  ],
+  "assumptions": {
+    "OUT.area_m2": "ASSUMPTION — schematic outside footprint, not surveyed",
+    "OUT.reference_density": "ASSUMPTION — outside area reference density, not measured",
+    "OUT.jam_density": "ASSUMPTION — outside jam density used by the speed rule",
+    "ENT.area_m2": "ASSUMPTION — schematic registration footprint, not surveyed",
+    "ENT.reference_density": "ASSUMPTION — registration reference density, not measured",
+    "ENT.jam_density": "ASSUMPTION — registration jam density used by the speed rule",
+    "HALL.area_m2": "ASSUMPTION — schematic hall footprint, not surveyed",
+    "HALL.reference_density": "ASSUMPTION — hall reference density, not measured",
+    "HALL.jam_density": "ASSUMPTION — hall jam density used by the speed rule",
+    "EXIT_A.area_m2": "ASSUMPTION — schematic exit footprint, not surveyed",
+    "EXIT_A.reference_density": "ASSUMPTION — exit reference density, not measured",
+    "EXIT_A.jam_density": "ASSUMPTION — exit jam density used by the speed rule",
+    "EXIT_B.area_m2": "ASSUMPTION — schematic exit footprint, not surveyed",
+    "EXIT_B.reference_density": "ASSUMPTION — exit reference density, not measured",
+    "EXIT_B.jam_density": "ASSUMPTION — exit jam density used by the speed rule",
+    "door1.capacity_pps": "ASSUMPTION — 1.2 people/s doorway throughput, not measured",
+    "door1.queue_limit": "ASSUMPTION — 25 people before I4 fires at door 1, not validated",
+    "door2.capacity_pps": "ASSUMPTION — 0.8 people/s registration throughput, not measured",
+    "door2.queue_limit": "ASSUMPTION — 10 people before I4 fires at registration, not validated",
+    "door2.per_staff_rate_pm": "ASSUMPTION — 4 people/minute served per staff member, not measured",
+    "exitA.capacity_pps": "ASSUMPTION — 1.5 people/s exit throughput, not measured",
+    "exitA.queue_limit": "ASSUMPTION — 20 people before I4 fires at exit A, not validated",
+    "exitB.capacity_pps": "ASSUMPTION — 1.5 people/s exit throughput, not measured",
+    "exitB.queue_limit": "ASSUMPTION — 20 people before I4 fires at exit B, not validated"
+  }
+}

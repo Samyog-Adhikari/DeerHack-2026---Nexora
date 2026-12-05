@@ -1,0 +1,7 @@
+# SAJAK API runtime dependencies.
+# Compatible-release pins; the tested versions are recorded in uv.lock.
+# Stdlib sqlite3 is used for demo persistence, so no SQLAlchemy is listed.
+fastapi~=0.165
+uvicorn[standard]~=0.55
+pytest~=9.2
+httpx~=0.29

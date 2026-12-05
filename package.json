@@ -1,0 +1,12 @@
+{
+  "name": "sajak",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@12.11.2",
+  "scripts": {
+    "dev": "pnpm --filter @sajak/web dev",
+    "dev:web": "pnpm --filter @sajak/web dev",
+    "build": "pnpm --filter @sajak/web build",
+    "typecheck": "pnpm --filter @sajak/web typecheck"
+  }
+}

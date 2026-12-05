@@ -654,3 +654,92 @@ PRD section 12 and TRD section 14 list further open questions (venue for calibra
                                                           └──> G Analytics + Phones (needs C.15, C.18) ──┘
 H AI layer: after E, cut first.   S Stretch: only if ahead.
 ```
+
+---
+
+## Progress note (v3) — 5 December 2026
+
+**Phase 0 — done**
+
+| Task | Status | Evidence |
+|------|--------|----------|
+| 0.1 Monorepo skeleton | `[x]` | `apps/web`, `apps/api`, `packages/contracts`, `supabase`, `venues`, `replay`, `docs` exist |
+| 0.2 Git hygiene and docs | `[x]` | `docs/` holds PRD, TRD, ARCHITECTURE, DIRECTORY_STRUCTURE, TASK; committed |
+| 0.3 Root scripts and workspace | `[x]` | `package.json`, `pnpm-workspace.yaml`; `pnpm dev` starts the web app |
+| 0.6 Next.js, Tailwind, shadcn-style UI | `[x]` | `pnpm build` passes; card, badge, table, button, slider, switch |
+| 0.10 Demo venue JSON | `[x]` | `apps/web/lib/venue.ts`: Outside, Entrance, Main Hall, Exit A, Exit B, Registration (waiting, service point) |
+| 0.11 `.env.example` | `[x]` | `apps/web/.env.example` and `apps/api/.env.example` |
+
+**Frontend (D/E/G UI) — done against the deterministic in-browser twin**
+
+| Task | Status | Note |
+|------|--------|------|
+| D.2 live store | `[x]` | zustand store in `apps/web/lib/stream/store.ts` |
+| D.3 stale rule | `[x]` | zone age over 5 s marks the zone unmeasured; grey hatch |
+| D.4–D.10 radar layers | `[x]` | Canvas 2D renderer (`components/radar/RadarCanvas.tsx`), same scene model as the TRD renderer; Pixi spike not run |
+| D.11 HTML labels and tooltips | `[x]` | zone labels are real buttons with occupancy and indicators |
+| D.12 provenance badge, age, data-source strip | `[x]` | `ProvenanceBadge`, `DataAge`, `StatusStrip`, `Legend`, `LimitsLine` |
+| D.13 legend and limits line | `[x]` | present on every page |
+| D.14 zone detail drawer | `[x]` | occupancy, density, arrivals, queue, indicators, sparkline |
+| D.15 layout and routes | `[x]` | `/venues`, radar, queue, scenarios, planner, analytics, admin |
+| D.16 role-aware UI | `[x]` | viewer disables every mutation control with a read-only note |
+| D.17 door counts | `[x]` | cumulative and 30 s, direction icons, provenance badge |
+| D.19 attention explanation | `[x]` | lists which indicators fired with current value vs threshold |
+| D.20 integrity banner | `[x]` | visible when the conservation check fails |
+| D.21 wording lint | `[ ]` | test not written yet |
+| D.23 venue JSON editor | `[x]` | validation with field errors; a saved venue changes the radar |
+| D.24 device registration, join token | `[x]` | token shown once; join link and copy; audit entries |
+| E.1–E.3 plan evaluate, label, approve-log-only | `[x]` | analytic projection, "scenario for review under stated assumptions", approve writes one audit record |
+| E.6 queue panel | `[x]` | 20 vs 12 shows +8 per minute, wait and clear |
+| E.7 compare panel | `[x]` | split slider, projected load vs capacity, newly flagged and relieved |
+| E.8 planner panel | `[x]` | ceil rule, suggestion for review, effect preview |
+| E.9–E.13 approve, timeline, rising badge, waiting occupancy | `[x]` | |
+| E.15–E.17 scenario controls, capacity sliders, replay bar | `[x]` | start, pause, reset, speed, live capacity, scrub |
+| E.18 staff adjustment with queue impact | `[x]` | |
+| E.20 load/save plan | `[x]` | saved plans restore splits and staff |
+| E.21 audit log view | `[x]` | admin page |
+| G.1–G.6 analytics, report, CSV, limits box | `[x]` | computed from the recorded session in this browser |
+| G.7–G.21 phone join, consent, manual and GPS zone | `[x]` | `/join/[token]`, zone resolved on the device; no coordinates stored |
+
+**Not built yet:** backend phases A (engine package), B (simulator runtime), C (API, stream, roles, audit
+service); the live stream is currently produced by the in-browser twin. D.1 (WebSocket client), F (hardware)
+and H (AI) are untouched.
+
+---
+
+## Progress note (v4) — Phase A, venue and engine core
+
+Everything below runs with `cd apps/api && uv run pytest` (68 tests, green) and
+`uv run ruff check app tests` (clean). The engine imports no database, network or UI module,
+and that rule is itself a test (`tests/engine/test_imports.py`).
+
+| Task | Status | Evidence |
+|------|--------|----------|
+| A.1 Pydantic schemas | `[x]` | `app/schemas/`: venue, reading, zone_state, plan, participant, events |
+| A.2 Venue loader and graph | `[x]` | `app/venue/loader.py`, `app/venue/graph.py`, `venues/demo-venue.json` |
+| A.3 State container and clone | `[x]` | `VenueState.from_venue`, `clone()` is independent (tested) |
+| A.4 Conservation | `[x]` | `engine/conservation.py`; property test over random crossings |
+| A.5 Occupancy, density, flow | `[x]` | `engine/flow.py`; hand-calculated cases |
+| A.6 Queue maths | `[x]` | 20 vs 12 gives +8/min, wait 40 s, clear undefined |
+| A.7 Indicators I1-I4 | `[x]` | truth tables, fixed order, configurable thresholds |
+| A.8 Attention hysteresis | `[x]` | joins at 2, leaves only after 20 s all-clear |
+| A.9 Sets | `[x]` | neighbourhood (hypothesis vs brute force), attention, U, complement, partition, plan difference |
+| A.10 Unmeasured set | `[x]` | stale over 5 s, fault, or no data; never in the complement |
+| A.11 Staffing rule | `[x]` | `ceil(a / s)`, table of cases |
+| A.12 Tick aggregation | `[x]` | `engine/tick.py` returns zone states, A, U, queue, doors, sources, integrity |
+| A.13 Provenance, age, quality | `[x]` | every `ZoneStateOut` carries all three; asserted per zone |
+| A.14 Unit tests | `[x]` | conservation, flow, queue, staffing |
+| A.15 Indicator, hysteresis, set tests | `[x]` | including two hypothesis properties |
+| A.16 No I/O imports | `[x]` | AST test scans `app/engine/*.py` |
+| A.17 Config review | `[x]` | `app/config.py`, every threshold labelled ASSUMPTION; behaviour tests prove configurability |
+| A.18 Venue validation | `[x]` | one test per FR-V3 rule, each names its field; demo venue passes |
+| A.19 Rising arrival flag | `[x]` | `flow.rising` + `QueuePointOut.rising` over three 10 s windows |
+| A.20 Waiting-area occupancy | `[x]` | waiting zone occupancy published in the queue panel |
+| A.21 Per-door directional counts | `[x]` | `DoorCountOut` with direction, totals and 30 s windows |
+| A.22 Engine event records | `[x]` | flag raised/cleared, source fault/recovered, capacity change, scenario start |
+| A.23 Staffing effect preview | `[x]` | 3 staff +8/min, 5 staff 0, 6 drains, capacity cap adds no gain |
+
+**Gate A:** `uv run pytest` green; conservation holds on every property case; engine has no I/O imports.
+
+**Backend still to come:** Phase B (simulator runtime), Phase C (FastAPI, WebSocket, roles, audit
+service), then D.1 replaces the in-browser twin with the real stream.
