@@ -1,16 +1,12 @@
 const state = {
-  running: false,
-  elapsed: 0,
-  speed: 10,
-  scenario: "S2",
-  arrivals: 20,
-  staff: 3,
-  queue: 8,
-  attention: false,
-  attentionLogged: false,
-  lastTick: performance.now(),
-  chartValues: [4, 4, 5, 5, 6, 6, 7, 8, 8],
-  startedAt: null
+  tick: null,
+  plan: null,
+  staffOverride: 3,
+  splitA: 60,
+  chartValues: [],
+  socket: null,
+  lastPlanAt: 0,
+  seenEvents: new Set(),
 };
 
 const elements = {
@@ -29,15 +25,40 @@ const elements = {
   waitingOccupancy: document.querySelector("#waitingOccupancy"),
   arrivalRate: document.querySelector("#arrivalRate"),
   serviceRate: document.querySelector("#serviceRate"),
+  queueCurrent: document.querySelector("#queueCurrent"),
   queueGrowth: document.querySelector("#queueGrowth"),
   queueWait: document.querySelector("#queueWait"),
   clearTime: document.querySelector("#clearTime"),
+  clearTimeRow: document.querySelector("#clearTimeRow"),
   suggestedStaff: document.querySelector("#suggestedStaff"),
+  staffDelta: document.querySelector("#staffDelta"),
   staffCount: document.querySelector("#staffCount"),
   projectedService: document.querySelector("#projectedService"),
   projectedGrowth: document.querySelector("#projectedGrowth"),
+  projectedCapacityCap: document.querySelector("#projectedCapacityCap"),
   staffSlider: document.querySelector("#staffSlider"),
+  splitSlider: document.querySelector("#splitSlider"),
+  splitDisplay: document.querySelector("#splitDisplay"),
+  planReviewLabel: document.querySelector("#planReviewLabel"),
+  baselineSplitText: document.querySelector("#baselineSplitText"),
+  planSplitText: document.querySelector("#planSplitText"),
+  routeLoadsContainer: document.querySelector("#routeLoadsContainer"),
+  relievedZones: document.querySelector("#relievedZones"),
+  newlyFlaggedZones: document.querySelector("#newlyFlaggedZones"),
+  baselineAttention: document.querySelector("#baselineAttention"),
+  planAttention: document.querySelector("#planAttention"),
+  approvalResult: document.querySelector("#approvalResult"),
   scenarioSelect: document.querySelector("#scenarioSelect"),
+  startButton: document.querySelector("#startButton"),
+  pauseButton: document.querySelector("#pauseButton"),
+  resetButton: document.querySelector("#resetButton"),
+  replayBadge: document.querySelector("#replayBadge"),
+  replayLoadBtn: document.querySelector("#replayLoadBtn"),
+  replayPlayBtn: document.querySelector("#replayPlayBtn"),
+  replayPauseBtn: document.querySelector("#replayPauseBtn"),
+  replayResetBtn: document.querySelector("#replayResetBtn"),
+  replayExitBtn: document.querySelector("#replayExitBtn"),
+  approveButton: document.querySelector("#approveButton"),
   eventList: document.querySelector("#eventList"),
   zoneEntrance: document.querySelector("#zoneEntrance"),
   attentionRing: document.querySelector("#attentionRing"),
@@ -47,229 +68,403 @@ const elements = {
   particles: document.querySelector("#particles"),
   toast: document.querySelector("#toast"),
   eventPill: document.querySelector(".event-pill"),
-  liveIndicator: document.querySelector(".live-indicator")
+  liveIndicator: document.querySelector(".live-indicator"),
 };
-
-const scenarioRates = {
-  S1: { label: "Balanced venue", arrivals: 12, service: 12 },
-  S2: { label: "Entry surge", arrivals: 20, service: 12 },
-  S3: { label: "Slow exit", arrivals: 16, service: 10 },
-  S5: { label: "Registration queue", arrivals: 20, service: 12 }
-};
-
-function serviceRate() {
-  return Math.min(24, state.staff * 4);
-}
-
-function netGrowth() {
-  return state.arrivals - serviceRate();
-}
 
 function formatClock(seconds) {
-  const mins = Math.floor(seconds / 60).toString().padStart(2, "0");
-  const secs = Math.floor(seconds % 60).toString().padStart(2, "0");
+  const safe = Math.max(0, Math.floor(Number(seconds) || 0));
+  const mins = Math.floor(safe / 60).toString().padStart(2, "0");
+  const secs = (safe % 60).toString().padStart(2, "0");
   return `${mins}:${secs}`;
 }
 
-function addEvent(message, kind = "neutral") {
-  const row = document.createElement("li");
-  const time = document.createElement("span");
-  const symbol = document.createElement("span");
-  const text = document.createElement("span");
-  time.className = "event-time";
-  time.textContent = formatClock(state.elapsed);
-  symbol.className = `event-symbol ${kind}`;
-  text.textContent = message;
-  row.append(time, symbol, text);
-  elements.eventList.prepend(row);
+function formatSigned(value, decimals = 1) {
+  const num = Number(value) || 0;
+  const fixed = Math.abs(num - Math.round(num)) < 0.05 ? String(Math.round(num)) : num.toFixed(decimals);
+  if (num > 0) return `+${fixed}`;
+  if (num < 0) return `-${fixed.replace(/^-/, "")}`;
+  return "0";
+}
+
+function formatDurationSeconds(seconds) {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return "—";
+  if (seconds < 60) return `${Math.round(seconds)} s`;
+  return `${(seconds / 60).toFixed(1)} min`;
 }
 
 function showToast(message) {
   elements.toast.textContent = message;
   elements.toast.classList.add("show");
   window.clearTimeout(showToast.timeout);
-  showToast.timeout = window.setTimeout(() => elements.toast.classList.remove("show"), 3200);
+  showToast.timeout = window.setTimeout(() => elements.toast.classList.remove("show"), 3500);
+}
+
+function addEvent(t, message, kind = "neutral", dedupeKey = null) {
+  if (dedupeKey) {
+    if (state.seenEvents.has(dedupeKey)) return;
+    state.seenEvents.add(dedupeKey);
+  }
+  const row = document.createElement("li");
+  const time = document.createElement("span");
+  const symbol = document.createElement("span");
+  const text = document.createElement("span");
+  time.className = "event-time";
+  time.textContent = formatClock(t);
+  symbol.className = `event-symbol ${kind}`;
+  text.textContent = message;
+  row.append(time, symbol, text);
+  elements.eventList.prepend(row);
+  while (elements.eventList.children.length > 40) {
+    elements.eventList.removeChild(elements.eventList.lastChild);
+  }
 }
 
 function updateChart() {
   const values = state.chartValues.slice(-9);
-  const max = Math.max(20, ...values);
+  if (values.length === 0) return;
+  const max = Math.max(10, ...values);
+  const stepX = values.length > 1 ? 360 / (values.length - 1) : 360;
   const points = values.map((value, index) => {
-    const x = index * 45;
+    const x = index * stepX;
     const y = 78 - (value / max) * 58;
-    return `${x},${y.toFixed(1)}`;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
   });
   const line = `M${points.join(" L")}`;
   elements.queueLine.setAttribute("d", line);
   elements.queueArea.setAttribute("d", `${line} L360,94 L0,94 Z`);
 }
 
-function updateAttention() {
-  const growthSignal = state.running && state.elapsed >= 30 && netGrowth() > 0;
-  const densitySignal = state.hallOccupancy / 120 >= 0.7;
-  const queueSignal = state.queue > 12;
-  const signals = [growthSignal, densitySignal, queueSignal].filter(Boolean).length;
-  state.attention = signals >= 2;
-  elements.attentionCount.textContent = state.attention ? "1" : "0";
-  elements.attentionText.textContent = state.attention ? "Entrance · 2 indicators" : "Not flagged";
-  elements.zoneEntrance.classList.toggle("zone-attention", state.attention);
-  elements.attentionRing.setAttribute("opacity", state.attention ? "1" : "0");
-  elements.attentionMarker.setAttribute("opacity", state.attention ? "1" : "0");
-  if (state.attention && !state.attentionLogged) {
-    state.attentionLogged = true;
-    addEvent("Entrance joined the attention region: growth and density indicators are active.", "attention");
-  }
-  if (!state.attention) state.attentionLogged = false;
-}
-
-function render() {
-  const service = serviceRate();
-  const growth = netGrowth();
-  const hallOccupancy = Math.round(92 + Math.max(0, state.elapsed / 15));
-  const density = (hallOccupancy / 120).toFixed(2);
-  const wait = service > 0 ? state.queue / service : 0;
-
-  elements.totalOccupancy.textContent = String(184 + Math.round(state.elapsed / 30));
-  elements.queueLength.textContent = String(Math.round(state.queue));
-  elements.radarQueue.textContent = String(Math.round(state.queue));
-  elements.hallOccupancy.textContent = String(hallOccupancy);
-  elements.hallDensity.textContent = density;
-  elements.waitingOccupancy.textContent = String(Math.max(0, Math.round(state.queue * 0.65)));
-  elements.queueGrowthTop.textContent = `${growth > 0 ? "+" : ""}${growth} / min`;
-  elements.arrivalRate.innerHTML = `${state.arrivals} <small>/ min</small>`;
-  elements.serviceRate.innerHTML = `${service} <small>/ min</small>`;
-  elements.queueGrowth.textContent = `${growth > 0 ? "+" : ""}${growth} / min`;
-  elements.queueWait.textContent = `${wait.toFixed(1)} min`;
-  elements.waitEstimate.innerHTML = `${wait.toFixed(1)}<small> min</small>`;
-  elements.clearTime.textContent = growth < 0 ? `${(state.queue / Math.abs(growth)).toFixed(1)} min` : "Not clearing";
-  elements.suggestedStaff.textContent = String(Math.ceil(state.arrivals / 4));
-  elements.staffCount.textContent = String(state.staff);
-  elements.projectedService.textContent = `${service} / min`;
-  elements.projectedGrowth.textContent = `${growth > 0 ? "+" : ""}${growth} / min`;
-  elements.clock.textContent = formatClock(state.elapsed);
-  elements.streamStatus.textContent = state.running ? "LIVE · SIMULATED" : "PAUSED";
-  elements.liveIndicator.classList.toggle("running", state.running);
-  elements.eventPill.classList.toggle("running", state.running);
-  elements.eventStatus.textContent = state.running ? "RUNNING" : "READY";
-
-  updateAttention();
-}
-
-function resetScenario(logEvent = true) {
-  state.running = false;
-  state.elapsed = 0;
-  state.queue = 8;
-  state.staff = 3;
-  state.attention = false;
-  state.attentionLogged = false;
-  state.chartValues = [4, 4, 5, 5, 6, 6, 7, 8, 8];
-  elements.staffSlider.value = "3";
-  document.querySelector("#startButton").disabled = false;
-  document.querySelector("#pauseButton").disabled = true;
-  if (logEvent) addEvent(`Scenario reset to ${scenarioRates[state.scenario].label}.`);
-  render();
-  updateChart();
-}
-
-function startScenario() {
-  if (state.running) return;
-  state.running = true;
-  state.startedAt = performance.now();
-  state.lastTick = performance.now();
-  document.querySelector("#startButton").disabled = true;
-  document.querySelector("#pauseButton").disabled = false;
-  addEvent(`${scenarioRates[state.scenario].label} started. Inputs are simulated.`, "neutral");
-  render();
-}
-
-function tick(now) {
-  const delta = Math.min((now - state.lastTick) / 1000, 0.5);
-  state.lastTick = now;
-  if (state.running) {
-    state.elapsed += delta * state.speed;
-    state.queue = Math.max(0, 8 + netGrowth() * (state.elapsed / 60));
-    if (Math.floor(state.elapsed / 5) !== Math.floor((state.elapsed - delta * state.speed) / 5)) {
-      state.chartValues.push(Math.round(state.queue));
-      state.chartValues = state.chartValues.slice(-9);
-      updateChart();
-    }
-    render();
-  }
-  requestAnimationFrame(tick);
-}
-
-function drawParticles(now) {
-  const zones = [
-    { x: 80, y: 194, spreadX: 34, spreadY: 28 },
-    { x: 235, y: 195, spreadX: 45, spreadY: 28 },
-    { x: 455, y: 158, spreadX: 61, spreadY: 18 },
-    { x: 455, y: 245, spreadX: 51, spreadY: 15 },
-    { x: 649, y: 100, spreadX: 23, spreadY: 17 },
-    { x: 649, y: 300, spreadX: 23, spreadY: 17 }
-  ];
-  const time = now / 1300;
-  let markup = "";
-  for (let index = 0; index < 38; index += 1) {
-    const zone = zones[index % zones.length];
-    const phase = time + index * 2.17;
-    const x = zone.x + Math.sin(phase) * zone.spreadX * 0.72;
-    const y = zone.y + Math.cos(phase * 1.31) * zone.spreadY * 0.72;
-    markup += `<circle class="particle" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${index % 7 === 0 ? 2.8 : 2.1}"/>`;
-  }
+function renderParticles(particles) {
+  if (!Array.isArray(particles)) return;
+  const markup = particles
+    .map((p) => {
+      const cx = (Number(p.x) || 0) * 15;
+      const cy = (Number(p.y) || 0) * 15;
+      return `<circle class="particle" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="2.3"/>`;
+    })
+    .join("");
   elements.particles.innerHTML = markup;
-  requestAnimationFrame(drawParticles);
 }
 
-document.querySelector("#startButton").addEventListener("click", startScenario);
-document.querySelector("#pauseButton").addEventListener("click", () => {
-  if (!state.running) return;
-  state.running = false;
-  document.querySelector("#startButton").disabled = false;
-  document.querySelector("#pauseButton").disabled = true;
-  addEvent("Scenario paused by operator.");
-  render();
-});
-document.querySelector("#resetButton").addEventListener("click", () => resetScenario());
-document.querySelector("#scenarioSelect").addEventListener("change", event => {
-  state.scenario = event.target.value;
-  state.arrivals = scenarioRates[state.scenario].arrivals;
-  resetScenario(false);
-  addEvent(`${scenarioRates[state.scenario].label} selected.`);
-  render();
-});
-document.querySelectorAll("[data-speed]").forEach(button => {
-  button.addEventListener("click", () => {
-    state.speed = Number(button.dataset.speed);
-    document.querySelectorAll("[data-speed]").forEach(item => item.setAttribute("aria-pressed", String(item === button)));
+function renderTick(tick) {
+  if (!tick) return;
+  state.tick = tick;
+  const sim = tick.simulator || {};
+  const running = sim.status === "running";
+  const isReplay = sim.mode === "REPLAY" && sim.replay;
+
+  if (sim.scenario && elements.scenarioSelect.value !== sim.scenario) {
+    elements.scenarioSelect.value = sim.scenario;
+  }
+  if (typeof sim.speed === "number") {
+    document.querySelectorAll("[data-speed]").forEach((btn) => {
+      btn.setAttribute("aria-pressed", String(Number(btn.dataset.speed) === sim.speed));
+    });
+  }
+
+  elements.startButton.disabled = running || isReplay;
+  elements.pauseButton.disabled = !running || isReplay;
+  elements.clock.textContent = formatClock(tick.t);
+  elements.streamStatus.textContent = isReplay
+    ? `REPLAY / SIMULATED${running ? " · PLAYING" : " · PAUSED"}`
+    : running
+      ? "LIVE · SIMULATED"
+      : "PAUSED";
+  elements.replayBadge.hidden = !isReplay;
+  elements.replayPlayBtn.disabled = !isReplay || Boolean(sim.replay?.playing);
+  elements.replayPauseBtn.disabled = !isReplay || !Boolean(sim.replay?.playing);
+  elements.replayResetBtn.disabled = !isReplay;
+  elements.replayExitBtn.hidden = !isReplay;
+  elements.liveIndicator.classList.toggle("running", running);
+  elements.eventPill.classList.toggle("running", running);
+  elements.eventStatus.textContent = isReplay ? "REPLAY" : running ? "RUNNING" : "PAUSED";
+
+  elements.totalOccupancy.textContent = String(tick.venue_total ?? 0);
+  const setA = tick.set_a || [];
+  elements.attentionCount.textContent = String(setA.length);
+  elements.attentionText.textContent = setA.length > 0 ? setA.join(", ") : "Not flagged";
+
+  const zonesById = Object.fromEntries((tick.zones || []).map((z) => [z.zone_id, z]));
+  const hall = zonesById.HALL;
+  const ent = zonesById.ENT;
+
+  if (hall) {
+    elements.hallOccupancy.textContent = String(hall.occupancy ?? 0);
+    elements.hallDensity.textContent = Number(hall.density ?? 0).toFixed(2);
+  }
+
+  const entAttention = setA.includes("ENT");
+  elements.zoneEntrance.classList.toggle("zone-attention", entAttention);
+  elements.attentionRing.setAttribute("opacity", entAttention ? "1" : "0");
+  elements.attentionMarker.setAttribute("opacity", entAttention ? "1" : "0");
+
+  const q = (tick.queue && tick.queue[0]) || null;
+  if (q) {
+    const queuePeople = Math.round(q.queue || 0);
+    const arrivalPm = Number(q.arrival_per_min || 0);
+    const servicePm = Number(q.service_per_min || 0);
+    const growthPm = Number(q.growth_per_min || 0);
+
+    elements.queueLength.textContent = String(queuePeople);
+    elements.radarQueue.textContent = String(queuePeople);
+    elements.waitingOccupancy.textContent = String(ent ? ent.occupancy : queuePeople);
+    elements.queueGrowthTop.textContent = `${formatSigned(growthPm)} / min`;
+    elements.waitEstimate.innerHTML = `${formatDurationSeconds(q.wait_s)}`;
+
+    elements.arrivalRate.innerHTML = `${arrivalPm.toFixed(1)} <small>/ min</small>`;
+    elements.serviceRate.innerHTML = `${servicePm.toFixed(1)} <small>/ min</small>`;
+    elements.queueCurrent.textContent = `${queuePeople} people`;
+    elements.queueGrowth.textContent = `${formatSigned(growthPm)} / min`;
+    elements.queueWait.textContent = formatDurationSeconds(q.wait_s);
+
+    // Show time to clear only when service > arrivals
+    if (servicePm > arrivalPm && q.clear_s !== null && q.clear_s !== undefined) {
+      elements.clearTimeRow.hidden = false;
+      elements.clearTime.textContent = formatDurationSeconds(q.clear_s);
+    } else {
+      elements.clearTimeRow.hidden = true;
+      elements.clearTime.textContent = "—";
+    }
+
+    state.chartValues.push(queuePeople);
+    if (state.chartValues.length > 9) state.chartValues = state.chartValues.slice(-9);
+    updateChart();
+  }
+}
+
+function renderPlan(plan) {
+  if (!plan) return;
+  state.plan = plan;
+  elements.planReviewLabel.textContent = plan.label || "scenario for review under stated assumptions";
+
+  const staffItem = (plan.suggested_staff && plan.suggested_staff[0]) || null;
+  if (staffItem) {
+    elements.suggestedStaff.textContent = String(staffItem.needed);
+    elements.staffDelta.textContent = `Suggested change: ${formatSigned(staffItem.delta, 0)}`;
+    elements.staffCount.textContent = String(staffItem.evaluated_staff);
+    elements.projectedService.textContent = `${staffItem.projected_service_pm.toFixed(1)} / min${staffItem.capped_by_capacity ? " (capped)" : ""}`;
+    elements.projectedGrowth.textContent = `${formatSigned(staffItem.projected_growth_pm)} / min`;
+    elements.projectedCapacityCap.innerHTML = `${staffItem.capacity_per_min.toFixed(0)} / min <span class="assumption-tag">ASSUMPTION</span>`;
+  }
+
+  const baseA = Math.round((plan.baseline_split?.[0] ?? 0.5) * 100);
+  const baseB = Math.round((plan.baseline_split?.[1] ?? 0.5) * 100);
+  const planA = Math.round((plan.plan_split?.[0] ?? 0.6) * 100);
+  const planB = Math.round((plan.plan_split?.[1] ?? 0.4) * 100);
+  elements.baselineSplitText.innerHTML = `Exit A ${baseA}% <i>·</i> Exit B ${baseB}%`;
+  elements.planSplitText.innerHTML = `Exit A ${planA}% <i>·</i> Exit B ${planB}%`;
+
+  const loads = plan.route_loads || [];
+  elements.routeLoadsContainer.innerHTML = loads
+    .map((route) => {
+      const cap = route.capacity_pm > 0 ? route.capacity_pm : 1;
+      const pct = Math.min(100, Math.round((route.plan_load_pm / cap) * 100));
+      const over = route.plan_util > 1.0 ? " over" : "";
+      return `
+        <div>
+          <span>${route.name} <span class="assumption-tag">ASSUMPTION</span></span>
+          <strong>Base ${route.baseline_load_pm.toFixed(1)} · Plan ${route.plan_load_pm.toFixed(1)} / ${route.capacity_pm.toFixed(0)} pm</strong>
+        </div>
+        <div class="load-track"><span class="${over}" style="width: ${pct}%"></span></div>
+      `;
+    })
+    .join("");
+
+  const relieved = plan.relieved || [];
+  const newlyFlagged = plan.newly_flagged || [];
+  const baseAtt = plan.baseline_attention || [];
+  const planAtt = plan.plan_attention || [];
+
+  elements.relievedZones.textContent = relieved.length ? relieved.join(", ") : "None";
+  elements.newlyFlaggedZones.textContent = newlyFlagged.length ? newlyFlagged.join(", ") : "None";
+  elements.baselineAttention.textContent = baseAtt.length ? baseAtt.join(", ") : "None";
+  elements.planAttention.textContent = planAtt.length ? planAtt.join(", ") : "None";
+}
+
+async function evaluatePlan() {
+  const splitA = state.splitA / 100;
+  const splitB = (100 - state.splitA) / 100;
+  try {
+    const res = await fetch("/api/v1/plan/evaluate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        split: [splitA, splitB],
+        registration_staff: state.staffOverride,
+      }),
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    renderPlan(data);
+  } catch (_err) {
+    // Keep last evaluated plan if offline
+  }
+}
+
+async function fetchInitialState() {
+  try {
+    const [stateRes, auditRes] = await Promise.all([
+      fetch("/api/v1/state"),
+      fetch("/api/v1/audit?limit=15"),
+    ]);
+    if (stateRes.ok) {
+      const tick = await stateRes.json();
+      renderTick(tick);
+      await evaluatePlan();
+    }
+    if (auditRes.ok) {
+      const audit = await auditRes.json();
+      const entries = (audit.entries || []).slice().reverse();
+      for (const entry of entries) {
+        const kind =
+          entry.action === "plan_approved_for_review"
+            ? "approval"
+            : entry.action === "flag_raised"
+              ? "attention"
+              : "neutral";
+        const msg = entry.details?.message || `${entry.action}`;
+        addEvent(entry.t, msg, kind, `audit-${entry.id}`);
+      }
+    }
+  } catch (_err) {
+    // Ignore transient startup errors
+  }
+}
+
+function connectStream() {
+  const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+  const ws = new WebSocket(`${proto}//${window.location.host}/api/v1/ws`);
+  state.socket = ws;
+
+  ws.addEventListener("message", (event) => {
+    let payload;
+    try {
+      payload = JSON.parse(event.data);
+    } catch {
+      return;
+    }
+    if (payload.type === "state") {
+      renderTick(payload);
+      const now = Date.now();
+      if (now - state.lastPlanAt > 2000) {
+        state.lastPlanAt = now;
+        evaluatePlan();
+      }
+    } else if (payload.type === "frame") {
+      renderParticles(payload.particles);
+    } else if (payload.type === "event" && payload.event) {
+      const ev = payload.event;
+      const kind =
+        ev.kind === "plan_approved_for_review"
+          ? "approval"
+          : ev.kind === "flag_raised"
+            ? "attention"
+            : "neutral";
+      addEvent(ev.t, ev.message, kind);
+    }
   });
-});
-elements.staffSlider.addEventListener("input", event => {
-  state.staff = Number(event.target.value);
-  render();
-});
-document.querySelector("#approveButton").addEventListener("click", () => {
-  addEvent(`Plan approved for review: ${state.staff} staff. No action was sent.`, "approval");
-  showToast("Logged locally for review. Nothing was sent to attendees.");
-});
-document.querySelector("#dismissNotice").addEventListener("click", () => {
-  document.querySelector(".notice").remove();
+
+  ws.addEventListener("close", () => {
+    window.setTimeout(connectStream, 2000);
+  });
+}
+
+async function postControl(action, speed = null) {
+  await fetch("/api/v1/sim/control", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(speed === null ? { action } : { action, speed }),
+  });
+}
+
+elements.startButton.addEventListener("click", () => postControl("start"));
+elements.pauseButton.addEventListener("click", () => postControl("pause"));
+elements.resetButton.addEventListener("click", async () => {
+  await postControl("reset");
+  state.chartValues = [];
+  await evaluatePlan();
 });
 
-document.querySelectorAll(".nav-link").forEach(link => {
+async function controlReplay(action) {
+  await fetch("/api/v1/replay/control", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action }),
+  });
+}
+
+elements.replayLoadBtn.addEventListener("click", async () => {
+  await fetch("/api/v1/replay/load", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ replay_id: "s2-entry-surge" }),
+  });
+  state.chartValues = [];
+  showToast("REPLAY / SIMULATED loaded: S2 Entry surge");
+});
+elements.replayPlayBtn.addEventListener("click", () => controlReplay("play"));
+elements.replayPauseBtn.addEventListener("click", () => controlReplay("pause"));
+elements.replayResetBtn.addEventListener("click", () => {
+  state.chartValues = [];
+  controlReplay("reset");
+});
+elements.replayExitBtn.addEventListener("click", () => controlReplay("exit"));
+
+elements.scenarioSelect.addEventListener("change", async (event) => {
+  await fetch("/api/v1/sim/scenario", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ scenario: event.target.value }),
+  });
+  state.chartValues = [];
+  await evaluatePlan();
+});
+
+document.querySelectorAll("[data-speed]").forEach((button) => {
+  button.addEventListener("click", () => postControl("speed", Number(button.dataset.speed)));
+});
+
+elements.staffSlider.addEventListener("input", (event) => {
+  state.staffOverride = Number(event.target.value);
+  elements.staffCount.textContent = String(state.staffOverride);
+  evaluatePlan();
+});
+
+elements.splitSlider.addEventListener("input", (event) => {
+  state.splitA = Number(event.target.value);
+  elements.splitDisplay.textContent = `${state.splitA}% / ${100 - state.splitA}%`;
+  evaluatePlan();
+});
+
+elements.approveButton.addEventListener("click", async () => {
+  const splitA = state.splitA / 100;
+  const splitB = (100 - state.splitA) / 100;
+  const message = `Plan approved for review (${state.splitA}/${100 - state.splitA} split, ${state.staffOverride} staff)`;
+  const res = await fetch("/api/v1/plan/approve", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      message,
+      split: [splitA, splitB],
+      registration_staff: state.staffOverride,
+    }),
+  });
+  if (!res.ok) return;
+  const data = await res.json();
+  elements.approvalResult.classList.add("logged");
+  elements.approvalResult.textContent = `Logged for review; no action was sent. (audit #${data.audit_id} at ${formatClock(data.t)})`;
+  showToast("Logged for review; no action was sent.");
+});
+
+document.querySelector("#dismissNotice")?.addEventListener("click", () => {
+  document.querySelector(".notice")?.remove();
+});
+
+document.querySelectorAll(".nav-link").forEach((link) => {
   link.addEventListener("click", () => {
-    document.querySelectorAll(".nav-link").forEach(item => item.classList.toggle("active", item === link));
+    document.querySelectorAll(".nav-link").forEach((item) => item.classList.toggle("active", item === link));
   });
 });
 
-let displayedAge = 0;
-window.setInterval(() => {
-  displayedAge = (displayedAge + 0.1) % 1;
-  document.querySelectorAll(".age").forEach(age => {
-    age.textContent = displayedAge.toFixed(1);
-  });
-}, 1000);
-
-render();
-updateChart();
-requestAnimationFrame(tick);
-requestAnimationFrame(drawParticles);
+fetchInitialState();
+connectStream();

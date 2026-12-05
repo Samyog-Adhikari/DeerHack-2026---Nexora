@@ -160,10 +160,20 @@ h2 { margin: 5px 0 0; font-size: 15px; font-weight: 650; letter-spacing: -.01em;
 .chart-gridline { fill: none; stroke: #27333e; stroke-dasharray: 3 5; stroke-width: 1; }
 .chart-area { fill: #347db224; }
 .chart-line { fill: none; stroke: #73b9ed; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.queue-summary { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7px; padding: 10px 0 2px; border-top: 1px solid #202b35; }
-.queue-summary div { display: grid; gap: 5px; }
+.queue-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 10px; padding: 10px 0 2px; border-top: 1px solid #202b35; }
+.queue-summary div[hidden] { display: none; }
+.queue-summary div { display: grid; gap: 4px; }
 .queue-summary span { color: #8594a1; font-size: 8px; }
-.queue-summary strong { color: #d8e2eb; font-size: 10px; font-variant-numeric: tabular-nums; }
+.queue-summary strong { color: #d8e2eb; font-size: 11px; font-variant-numeric: tabular-nums; }
+.staff-delta { display: block; margin-top: 3px; color: #99adbc; font-size: 9px; font-variant-numeric: tabular-nums; }
+.plan-review-banner { margin: 10px 0 11px; padding: 6px 8px; border: 1px solid #2c3c4b; border-radius: 6px; background: #141f29; color: #b7c8d6; font-size: 9px; text-transform: uppercase; letter-spacing: .05em; }
+.zone-diff-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 6px; }
+.zone-diff-box { padding: 8px 9px; border: 1px solid #243240; border-radius: 7px; background: #121c26; }
+.zone-diff-box strong { display: block; margin-top: 4px; font-size: 10px; color: #dbe5ee; }
+.zone-diff-box.relieved strong { color: var(--green); }
+.zone-diff-box.flagged strong { color: var(--amber); }
+.load-track span.over { background: var(--amber); }
+.approval-note.logged { color: var(--green); }
 .assumption-note { margin: 11px 0 0; color: #84929f; font-size: 8px; line-height: 1.55; }
 .assumption-tag { display: inline-block; margin-right: 5px; border: 1px solid #52442d; border-radius: 3px; padding: 2px 4px; color: #edc57d; font-size: 7px; font-weight: 700; letter-spacing: .05em; }
 .staff-recommendation { display: flex; justify-content: space-between; align-items: end; margin: 13px 0 12px; padding: 11px; border: 1px solid #293845; border-radius: 7px; background: #141f29; }

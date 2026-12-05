@@ -57,8 +57,14 @@ if ((Test-Path $stamp) -and (Test-Path $requirements)) {
 
 if ($needsInstall) {
     Write-Host "Installing API dependencies from apps/api/requirements.txt ..."
-    & $python -m pip install --upgrade pip --quiet
-    & $python -m pip install -r $requirements
+    $pipExe = Join-Path $venvPath "Scripts/pip.exe"
+    if (Test-Path $pipExe) {
+        & $python -m pip install --upgrade pip --quiet
+        & $python -m pip install -r $requirements
+    }
+    else {
+        & python -m uv pip install --python $python -r $requirements
+    }
     if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed." }
     Set-Content -Path $stamp -Value (Get-Date -Format o)
 }

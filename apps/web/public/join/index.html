@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b1017">
+    <title>SAJAK | Phone Join (SIMULATED)</title>
+    <link rel="stylesheet" href="../styles.css">
+    <style>
+      .join-shell { max-width: 440px; margin: 28px auto; padding: 0 16px; }
+      .join-card { border: 1px solid var(--line); background: var(--panel); border-radius: 12px; padding: 18px; display: grid; gap: 14px; }
+      .consent-box { display: flex; gap: 10px; align-items: flex-start; padding: 11px; border: 1px solid #2b3c4d; border-radius: 8px; background: #131d27; font-size: 12px; line-height: 1.5; }
+      .consent-box input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--blue); }
+      .field-label { display: grid; gap: 6px; font-size: 12px; color: #b7c4d0; }
+      .field-label select { padding: 10px; border: 1px solid #354555; border-radius: 8px; background: #0d141c; color: var(--text); }
+      .session-box { padding: 12px; border: 1px solid #2c463d; border-radius: 8px; background: #12211d; font-size: 12px; display: grid; gap: 6px; }
+      .session-box[hidden] { display: none; }
+      .error-box { padding: 10px 12px; border: 1px solid #6b3838; border-radius: 8px; background: #261618; color: #f6b8b8; font-size: 12px; }
+      .error-box[hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <main class="join-shell">
+      <div class="join-card">
+        <div class="panel-header">
+          <div>
+            <div class="eyebrow">ANONYMOUS SESSION</div>
+            <h1>SAJAK Venue Join</h1>
+          </div>
+          <span class="source-tag">SIMULATED</span>
+        </div>
+
+        <p class="assumption-note">
+          This two-hour demo creates a short-lived anonymous identifier and shows your selected zone
+          as <strong>SIMULATED</strong> on the radar. It does not request GPS, device motion, or
+          personal identity, and does not claim to measure pressure or real crowd movement.
+        </p>
+
+        <label class="consent-box">
+          <input id="consentCheck" type="checkbox">
+          <span>I explicitly consent to share a manual zone selection as an anonymous, short-lived session for this demo.</span>
+        </label>
+
+        <label class="field-label" for="zoneSelect">
+          <span>Select your current zone (manual)</span>
+          <select id="zoneSelect">
+            <option value="ENT">ENT · Entrance / Registration</option>
+            <option value="HALL">HALL · Main Hall</option>
+            <option value="EXIT_A">EXIT_A · Exit A</option>
+            <option value="EXIT_B">EXIT_B · Exit B</option>
+          </select>
+        </label>
+
+        <div class="control-buttons">
+          <button id="joinButton" class="button button-primary" style="flex:1">Join session</button>
+          <button id="leaveButton" class="button button-quiet" hidden>Leave</button>
+        </div>
+
+        <div id="errorBox" class="error-box" hidden></div>
+
+        <div id="sessionBox" class="session-box" hidden>
+          <div><strong>Session ID:</strong> <code id="participantId">—</code></div>
+          <div><strong>Zone:</strong> <span id="activeZone">—</span> · <span class="source-tag">SIMULATED</span></div>
+          <div class="assumption-note" id="sessionNote"></div>
+        </div>
+
+        <a href="/" class="assumption-note" style="color:var(--blue);text-decoration:none;">← Back to operator dashboard</a>
+      </div>
+    </main>
+
+    <script type="module">
+      const consentCheck = document.querySelector("#consentCheck");
+      const zoneSelect = document.querySelector("#zoneSelect");
+      const joinButton = document.querySelector("#joinButton");
+      const leaveButton = document.querySelector("#leaveButton");
+      const errorBox = document.querySelector("#errorBox");
+      const sessionBox = document.querySelector("#sessionBox");
+      const participantIdEl = document.querySelector("#participantId");
+      const activeZoneEl = document.querySelector("#activeZone");
+      const sessionNoteEl = document.querySelector("#sessionNote");
+
+      let participantId = null;
+
+      function showError(msg) {
+        errorBox.textContent = msg;
+        errorBox.hidden = false;
+      }
+
+      joinButton.addEventListener("click", async () => {
+        errorBox.hidden = true;
+        const res = await fetch("/api/v1/join", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            venue_id: "demo-venue",
+            event_id: "demo-event",
+            consent: consentCheck.checked,
+            zone_id: zoneSelect.value,
+            mode: "manual"
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showError(data.detail || "Join rejected");
+          return;
+        }
+        participantId = data.participant_id;
+        participantIdEl.textContent = participantId;
+        activeZoneEl.textContent = data.zone_id;
+        sessionNoteEl.textContent = data.note || "";
+        sessionBox.hidden = false;
+        leaveButton.hidden = false;
+        joinButton.textContent = "Update zone";
+      });
+
+      zoneSelect.addEventListener("change", async () => {
+        if (!participantId) return;
+        const res = await fetch(`/api/v1/join/${encodeURIComponent(participantId)}/heartbeat`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ zone_id: zoneSelect.value, mode: "manual" })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          activeZoneEl.textContent = data.zone_id;
+        }
+      });
+
+      leaveButton.addEventListener("click", async () => {
+        if (!participantId) return;
+        await fetch(`/api/v1/join/${encodeURIComponent(participantId)}`, { method: "DELETE" });
+        participantId = null;
+        sessionBox.hidden = true;
+        leaveButton.hidden = true;
+        joinButton.textContent = "Join session";
+      });
+    </script>
+  </body>
+</html>

@@ -43,6 +43,9 @@
             <h1>Live venue overview</h1>
           </div>
           <div class="topbar-actions">
+            <a class="button button-quiet" href="/api/v1/analytics/latest/report.html" target="_blank" rel="noopener">Printable report</a>
+            <a class="button button-quiet" href="/api/v1/analytics/latest/readings.csv" download>Export CSV</a>
+            <a class="button button-quiet" href="/join">Phone join</a>
             <span class="event-pill"><span class="status-dot"></span><span id="eventStatus">READY</span></span>
             <span class="clock" id="clock">00:00</span>
           </div>
@@ -162,8 +165,8 @@
                 <div class="eyebrow">SCENARIO</div>
                 <label class="sr-only" for="scenarioSelect">Choose scenario</label>
                 <select id="scenarioSelect">
-                  <option value="S2">S2 · Entry surge</option>
                   <option value="S1">S1 · Balanced venue</option>
+                  <option value="S2">S2 · Entry surge</option>
                   <option value="S3">S3 · Slow exit</option>
                   <option value="S5">S5 · Registration queue (20 vs 12)</option>
                 </select>
@@ -179,6 +182,16 @@
                   <button data-speed="1" aria-pressed="false">1×</button>
                   <button data-speed="5" aria-pressed="false">5×</button>
                   <button data-speed="10" aria-pressed="true">10×</button>
+                </div>
+              </div>
+              <div class="replay-controls">
+                <span class="eyebrow">OFFLINE REPLAY <span id="replayBadge" class="source-tag" hidden>REPLAY / SIMULATED</span></span>
+                <div class="control-buttons" style="margin-top:6px;">
+                  <button class="button button-secondary" id="replayLoadBtn">Load S2 replay</button>
+                  <button class="button button-quiet" id="replayPlayBtn" disabled>Play</button>
+                  <button class="button button-quiet" id="replayPauseBtn" disabled>Pause</button>
+                  <button class="button button-quiet" id="replayResetBtn" disabled>Reset</button>
+                  <button class="button button-quiet" id="replayExitBtn" hidden>Live</button>
                 </div>
               </div>
             </article>
@@ -212,11 +225,12 @@
                 </svg>
               </div>
               <div class="queue-summary">
-                <div><span>Net queue growth</span><strong id="queueGrowth">+8 / min</strong></div>
-                <div><span>Estimated wait</span><strong id="queueWait">0.7 min</strong></div>
-                <div><span>Time to clear</span><strong id="clearTime">Not clearing</strong></div>
+                <div><span>Current queue</span><strong id="queueCurrent">0 people</strong></div>
+                <div><span>Net growth / min</span><strong id="queueGrowth">0 / min</strong></div>
+                <div><span>Estimated wait</span><strong id="queueWait">—</strong></div>
+                <div id="clearTimeRow" hidden><span>Time to clear</span><strong id="clearTime">—</strong></div>
               </div>
-              <p class="assumption-note"><span class="assumption-tag">ASSUMPTION</span> Rates are scenario inputs, not measured venue performance.</p>
+              <p class="assumption-note"><span class="assumption-tag">ASSUMPTION</span> Service rates and queue thresholds are scenario assumptions, not measured venue performance.</p>
             </article>
 
             <article id="planner" class="panel planner-panel">
@@ -225,34 +239,50 @@
                 <span class="source-tag">ESTIMATED</span>
               </div>
               <div class="staff-recommendation">
-                <div><span class="eyebrow">SUGGESTED STAFF</span><strong id="suggestedStaff">5</strong></div>
-                <span class="suggestion-label">Suggestion for review</span>
+                <div>
+                  <span class="eyebrow">SUGGESTED STAFF</span>
+                  <strong id="suggestedStaff">5</strong>
+                  <small class="staff-delta" id="staffDelta">Change: +2</small>
+                </div>
+                <span class="suggestion-label">Suggestion for human review</span>
               </div>
-              <label class="staff-slider-label" for="staffSlider"><span>Current staff</span><strong><span id="staffCount">3</span> people</strong></label>
-              <input id="staffSlider" type="range" min="1" max="8" value="3">
-              <div class="slider-ends"><span>1</span><span>8</span></div>
+              <label class="staff-slider-label" for="staffSlider"><span>Staff count (override)</span><strong><span id="staffCount">3</span> people</strong></label>
+              <input id="staffSlider" type="range" min="0" max="10" value="3">
+              <div class="slider-ends"><span>0</span><span>10</span></div>
               <div class="planner-impact">
                 <span>Projected service</span><strong id="projectedService">12 / min</strong>
                 <span>Projected queue growth</span><strong id="projectedGrowth">+8 / min</strong>
+                <span>Assumed capacity cap</span><strong id="projectedCapacityCap">48 / min <span class="assumption-tag">ASSUMPTION</span></strong>
               </div>
               <button id="approveButton" class="button button-approve">Approve for review</button>
-              <p class="approval-note">Approval only records this choice in the local demo log. Nothing is sent to attendees.</p>
+              <p class="approval-note" id="approvalResult">Logged for review only. Nothing is sent to attendees or gates.</p>
             </article>
 
-            <article class="panel compare-panel">
+            <article id="compare" class="panel compare-panel">
               <div class="panel-header">
-                <div><div class="eyebrow">SCENARIO COMPARISON</div><h2>Route distribution</h2></div>
+                <div><div class="eyebrow">SCENARIO COMPARISON</div><h2>Baseline vs. plan</h2></div>
                 <span class="source-tag">SIMULATED</span>
               </div>
-              <div class="compare-row"><span>Baseline</span><strong>Exit A 50% <i>·</i> Exit B 50%</strong></div>
-              <div class="compare-row"><span>Plan for review</span><strong>Exit A 60% <i>·</i> Exit B 40%</strong></div>
-              <div class="route-load">
-                <div><span>Exit A projected load</span><strong>12 / min</strong></div>
-                <div class="load-track"><span style="width: 46%"></span></div>
-                <div><span>Exit B projected load</span><strong>8 / min</strong></div>
-                <div class="load-track"><span style="width: 31%"></span></div>
+              <p class="plan-review-banner" id="planReviewLabel">scenario for review under stated assumptions</p>
+              <label class="staff-slider-label" for="splitSlider"><span>Exit A / Exit B split</span><strong><span id="splitDisplay">60% / 40%</span></strong></label>
+              <input id="splitSlider" type="range" min="10" max="90" step="5" value="60">
+              <div class="slider-ends"><span>10 / 90</span><span>50 / 50</span><span>90 / 10</span></div>
+              <div class="compare-row"><span>Baseline split</span><strong id="baselineSplitText">Exit A 50% <i>·</i> Exit B 50%</strong></div>
+              <div class="compare-row"><span>Plan split</span><strong id="planSplitText">Exit A 60% <i>·</i> Exit B 40%</strong></div>
+              <div id="routeLoadsContainer" class="route-load"></div>
+              <div class="zone-diff-grid">
+                <div class="zone-diff-box">
+                  <span class="eyebrow">RELIEVED ZONES</span>
+                  <strong id="relievedZones">None</strong>
+                </div>
+                <div class="zone-diff-box">
+                  <span class="eyebrow">NEWLY FLAGGED</span>
+                  <strong id="newlyFlaggedZones">None</strong>
+                </div>
               </div>
-              <p class="assumption-note">Scenario for review under stated assumptions. Comparison does not establish route suitability.</p>
+              <div class="compare-row"><span>Baseline attention</span><strong id="baselineAttention">None</strong></div>
+              <div class="compare-row"><span>Plan attention</span><strong id="planAttention">None</strong></div>
+              <p class="assumption-note"><span class="assumption-tag">ASSUMPTION</span> Capacities and utilization thresholds are stated assumptions. Scenario for review under stated assumptions.</p>
             </article>
           </div>
         </section>

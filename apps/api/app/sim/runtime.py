@@ -16,6 +16,8 @@ from app.engine import tick as tick_engine
 from app.engine.state import VenueState
 from app.schemas.venue import Venue
 from app.schemas.zone_state import TickOut
+from app.sim.participants import ParticipantRegistry
+from app.sim.replay import ReplaySession, load_replay_file
 from app.sim.scenarios import SCENARIOS
 from app.store.sqlite import SqliteStore
 from app.stream.hub import Hub
@@ -35,15 +37,19 @@ class VenueRuntime:
         hub: Hub,
         event_id: str,
         thresholds: Thresholds = DEFAULT_THRESHOLDS,
+        participants: ParticipantRegistry | None = None,
     ) -> None:
         self.venue = venue
         self.store = store
         self.hub = hub
         self.event_id = event_id
         self.thresholds = thresholds
+        self.participants = participants or ParticipantRegistry()
         self.lock = asyncio.Lock()
         self._task: asyncio.Task[None] | None = None
         self.speed = 1.0
+        self.replay: ReplaySession | None = None
+        self._replay_accum = 0.0
         self._reset("S1")
         self.latest: TickOut = tick_engine.aggregate(self.state, now=0.0, emit_events=False)
         self.state.drain_events()
@@ -68,7 +74,33 @@ class VenueRuntime:
         while True:
             await asyncio.sleep(self.TICK_S)
             async with self.lock:
-                if self.status == "running":
+                if self.replay is not None:
+                    if self.replay.playing:
+                        self._replay_accum += self.TICK_S * self.speed
+                        if self._replay_accum >= 1.0:
+                            self._replay_accum = 0.0
+                            advanced = self.replay.step()
+                            self.latest = TickOut(**self.replay.current_frame())
+                            await self.hub.broadcast({"type": "state", **self.state_payload()})
+                            if not advanced:
+                                await self.hub.broadcast(
+                                    {
+                                        "type": "event",
+                                        "event": {
+                                            "t": self.latest.t,
+                                            "kind": "sim_control",
+                                            "message": "REPLAY / SIMULATED reached end of session",
+                                            "details": {"replay_id": self.replay.replay_id},
+                                        },
+                                    }
+                                )
+                        heartbeat = 0
+                    else:
+                        heartbeat += 1
+                        if heartbeat >= int(self.STATE_EVERY_S / self.TICK_S):
+                            heartbeat = 0
+                            await self.hub.broadcast({"type": "state", **self.state_payload()})
+                elif self.status == "running":
                     await self._step(self.TICK_S * self.speed)
                     heartbeat = 0
                 else:
@@ -98,6 +130,20 @@ class VenueRuntime:
         self.state.start_scenario(scenario.id, now=0.0)
 
     def describe(self) -> dict[str, object]:
+        if self.replay is not None:
+            return {
+                "event_id": self.event_id,
+                "venue_id": self.venue.venue_id,
+                "scenario": self.replay.scenario,
+                "scenario_label": self.replay.label,
+                "status": "running" if self.replay.playing else "paused",
+                "speed": self.speed,
+                "t": self.replay.current_frame().get("t", 0.0),
+                "subscribers": self.hub.count,
+                "provenance": "SIMULATED",
+                "mode": "REPLAY",
+                "replay": self.replay.describe(),
+            }
         return {
             "event_id": self.event_id,
             "venue_id": self.venue.venue_id,
@@ -108,6 +154,8 @@ class VenueRuntime:
             "t": self.t,
             "subscribers": self.hub.count,
             "provenance": "SIMULATED",
+            "mode": "SIMULATED",
+            "replay": None,
         }
 
     def state_payload(self, tick: TickOut | None = None) -> dict[str, object]:
@@ -135,8 +183,9 @@ class VenueRuntime:
                 self._entry_pool -= count
                 self.state.record_crossing("door1", count, now=self.t, provenance="SIMULATED")
 
-        for conn_id in ("door2", "wait", "exitA", "exitB"):
-            self._advance(conn_id, dt)
+        for conn in self.venue.connections:
+            if self.venue.zone(conn.from_zone).kind != "source":
+                self._advance(conn.conn_id, dt)
 
     def _advance(self, conn_id: str, dt: float) -> None:
         conn = self.venue.connection(conn_id)
@@ -213,6 +262,19 @@ class VenueRuntime:
                         "provenance": "SIMULATED",
                     }
                 )
+        for idx, session in enumerate(self.participants.list_active()):
+            if len(particles) >= self.MAX_PARTICLES:
+                break
+            zone = self.venue.zone(session.zone_id)
+            particles.append(
+                {
+                    "zone_id": session.zone_id,
+                    "x": round(zone.layout.x + ((idx % 3) + 0.5) * zone.layout.w / 3, 3),
+                    "y": round(zone.layout.y + 0.5 * zone.layout.h, 3),
+                    "provenance": "SIMULATED",
+                    "participant_id": session.participant_id,
+                }
+            )
         return particles
 
     # -------------------------------------------------------------- commands
@@ -221,6 +283,7 @@ class VenueRuntime:
         if scenario_id not in SCENARIOS:
             raise KeyError(scenario_id)
         async with self.lock:
+            self.replay = None
             speed = self.speed
             self._reset(scenario_id)
             self.speed = speed
@@ -322,6 +385,67 @@ class VenueRuntime:
             )
             await self._publish_state()
             return {"conn_id": conn_id, "staff": self.state.staff[conn_id], "t": self.t}
+
+    async def load_replay(self, replay_id: str = "s2-entry-surge") -> dict[str, object]:
+        data = load_replay_file(replay_id)
+        async with self.lock:
+            self.replay = ReplaySession(
+                replay_id=str(data.get("replay_id", replay_id)),
+                scenario=str(data.get("scenario", "S2")),
+                seed=int(data.get("seed", 42)),
+                label=str(data.get("label", "REPLAY / SIMULATED")),
+                frames=list(data["frames"]),
+                index=0,
+                playing=False,
+            )
+            self._replay_accum = 0.0
+            self.latest = TickOut(**self.replay.current_frame())
+            self.store.audit(
+                t=self.latest.t,
+                actor="operator",
+                action="replay_loaded",
+                venue_id=self.venue.venue_id,
+                event_id=self.event_id,
+                details={"replay_id": self.replay.replay_id, "seed": self.replay.seed},
+            )
+            await self.hub.broadcast(
+                {
+                    "type": "event",
+                    "event": {
+                        "t": self.latest.t,
+                        "kind": "sim_control",
+                        "message": f"REPLAY / SIMULATED loaded: {self.replay.replay_id}",
+                        "details": {"replay_id": self.replay.replay_id},
+                    },
+                }
+            )
+            await self.hub.broadcast({"type": "state", **self.state_payload()})
+            return self.describe()
+
+    async def control_replay(self, action: str) -> dict[str, object]:
+        async with self.lock:
+            if self.replay is None:
+                raise RuntimeError("no replay loaded")
+            if action == "play":
+                self.replay.playing = True
+            elif action == "pause":
+                self.replay.playing = False
+            elif action == "reset":
+                self.replay.reset()
+                self._replay_accum = 0.0
+            elif action == "step":
+                self.replay.playing = False
+                self.replay.step()
+            elif action == "exit":
+                self.replay = None
+                self.latest = tick_engine.aggregate(self.state, now=self.t, emit_events=False)
+                await self.hub.broadcast({"type": "state", **self.state_payload()})
+                return self.describe()
+            else:
+                raise KeyError(action)
+            self.latest = TickOut(**self.replay.current_frame())
+            await self.hub.broadcast({"type": "state", **self.state_payload()})
+            return self.describe()
 
     async def channels(self) -> list[str]:
         """Placeholder for later participant sessions; no join page is wired yet."""

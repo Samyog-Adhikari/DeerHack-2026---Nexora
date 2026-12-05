@@ -259,6 +259,43 @@ class SqliteStore:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def get_event(self, event_id: str) -> dict | None:
+        with self._lock, self._connect() as connection:
+            row = connection.execute(
+                "SELECT id, name, mode, scenario, seed, started_at, ended_at"
+                " FROM events WHERE id = ?",
+                (event_id,),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def latest_event(self) -> dict | None:
+        with self._lock, self._connect() as connection:
+            row = connection.execute(
+                "SELECT id, name, mode, scenario, seed, started_at, ended_at"
+                " FROM events ORDER BY started_at DESC, rowid DESC LIMIT 1"
+            ).fetchone()
+        return dict(row) if row else None
+
+    def list_readings_for_event(self, event_id: str) -> list[dict]:
+        with self._lock, self._connect() as connection:
+            rows = connection.execute(
+                "SELECT id, event_id, received_at, device_id, sequence_id, door_id,"
+                " count_in, count_out, interval_ms, sensor_ok, uptime_s, provenance"
+                " FROM readings WHERE event_id = ? ORDER BY received_at ASC, id ASC",
+                (event_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def list_snapshots_for_event(self, event_id: str) -> list[dict]:
+        with self._lock, self._connect() as connection:
+            rows = connection.execute(
+                "SELECT id, event_id, t, zone_id, occupancy, density,"
+                " in_attention, in_unmeasured, provenance"
+                " FROM zone_snapshots WHERE event_id = ? ORDER BY t ASC, id ASC",
+                (event_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def snapshot_times(self, event_id: str = DEMO_EVENT_ID) -> list[float]:
         with self._lock, self._connect() as connection:
             rows = connection.execute(

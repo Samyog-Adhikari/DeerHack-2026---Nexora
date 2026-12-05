@@ -23,7 +23,8 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import Settings, get_settings
-from app.routers import audit, health, hw, sim, state
+from app.routers import analytics, audit, health, hw, join, plan, replay, sim, state
+from app.sim.participants import ParticipantRegistry
 from app.sim.runtime import VenueRuntime
 from app.store.sqlite import SqliteStore
 from app.stream.hub import Hub
@@ -57,7 +58,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     event_id = store.seed_demo_event()
     venue = load_venue()
     hub = Hub()
-    runtime = VenueRuntime(venue, store, hub, event_id=event_id)
+    participants = ParticipantRegistry()
+    runtime = VenueRuntime(venue, store, hub, event_id=event_id, participants=participants)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -72,6 +74,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.store = store
     app.state.venue = venue
     app.state.hub = hub
+    app.state.participants = participants
     app.state.runtime = runtime
     app.state.event_id = event_id
 
@@ -87,6 +90,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(state.router)
     app.include_router(sim.router)
+    app.include_router(plan.router)
+    app.include_router(analytics.router)
+    app.include_router(replay.router)
+    app.include_router(join.router)
     app.include_router(audit.router)
     app.include_router(hw.router)
 
