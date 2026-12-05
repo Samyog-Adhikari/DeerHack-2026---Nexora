@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-background: #090d13;
+  --color-foreground: #e8eef4;
+  --color-card: #0f1620;
+  --color-card-foreground: #e8eef4;
+  --color-popover: #111924;
+  --color-popover-foreground: #e8eef4;
+  --color-primary: #3b82f6;
+  --color-primary-foreground: #f8fafc;
+  --color-secondary: #182330;
+  --color-secondary-foreground: #dbe5ef;
+  --color-muted: #16202b;
+  --color-muted-foreground: #8b9bad;
+  --color-accent: #1c2938;
+  --color-accent-foreground: #e8eef4;
+  --color-destructive: #ef4444;
+  --color-destructive-foreground: #f8fafc;
+  --color-border: #1f2d3b;
+  --color-input: #263646;
+  --color-ring: #60a5fa;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+}
+
+@keyframes border-beam {
+  100% {
+    offset-distance: 100%;
+  }
+}
+
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.75;
+  }
+  70% {
+    transform: scale(1.12);
+    opacity: 0.25;
+  }
+  100% {
+    transform: scale(0.95);
+    opacity: 0.75;
+  }
+}
+
+.animate-border-beam {
+  animation: border-beam var(--duration, 8s) linear infinite;
+}
+
+.animate-pulse-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pulse-ring 2.2s ease-in-out infinite;
+}

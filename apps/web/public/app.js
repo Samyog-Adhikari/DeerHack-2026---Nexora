@@ -14,15 +14,21 @@ const elements = {
   streamStatus: document.querySelector("#streamStatus"),
   clock: document.querySelector("#clock"),
   totalOccupancy: document.querySelector("#totalOccupancy"),
+  dataAge: document.querySelector("#dataAge"),
   attentionCount: document.querySelector("#attentionCount"),
   attentionText: document.querySelector("#attentionText"),
   queueLength: document.querySelector("#queueLength"),
   queueGrowthTop: document.querySelector("#queueGrowthTop"),
   waitEstimate: document.querySelector("#waitEstimate"),
+  outsideOccupancy: document.querySelector("#outsideOccupancy"),
   radarQueue: document.querySelector("#radarQueue"),
+  regInRate: document.querySelector("#regInRate"),
+  regOutRate: document.querySelector("#regOutRate"),
   hallOccupancy: document.querySelector("#hallOccupancy"),
   hallDensity: document.querySelector("#hallDensity"),
   waitingOccupancy: document.querySelector("#waitingOccupancy"),
+  exitARate: document.querySelector("#exitARate"),
+  exitBRate: document.querySelector("#exitBRate"),
   arrivalRate: document.querySelector("#arrivalRate"),
   serviceRate: document.querySelector("#serviceRate"),
   queueCurrent: document.querySelector("#queueCurrent"),
@@ -185,12 +191,32 @@ function renderTick(tick) {
   elements.attentionText.textContent = setA.length > 0 ? setA.join(", ") : "Not flagged";
 
   const zonesById = Object.fromEntries((tick.zones || []).map((z) => [z.zone_id, z]));
+  const outside = zonesById.OUT;
   const hall = zonesById.HALL;
   const ent = zonesById.ENT;
+  const exitA = zonesById.EXIT_A;
+  const exitB = zonesById.EXIT_B;
 
+  if (outside && elements.outsideOccupancy) {
+    elements.outsideOccupancy.textContent = String(outside.occupancy ?? 0);
+  }
+  if (elements.dataAge) {
+    const maxAge = Math.max(0, ...(tick.zones || []).map((z) => Number(z.age_s || 0)));
+    elements.dataAge.textContent = maxAge.toFixed(1);
+  }
   if (hall) {
     elements.hallOccupancy.textContent = String(hall.occupancy ?? 0);
     elements.hallDensity.textContent = Number(hall.density ?? 0).toFixed(2);
+  }
+  if (ent) {
+    if (elements.regInRate) elements.regInRate.textContent = String(Math.round((Number(ent.arrivals_30s || 0) / 30) * 60));
+    if (elements.regOutRate) elements.regOutRate.textContent = String(Math.round((Number(ent.departures_30s || 0) / 30) * 60));
+  }
+  if (exitA && elements.exitARate) {
+    elements.exitARate.textContent = String(Math.round((Number(exitA.arrivals_30s || 0) / 30) * 60));
+  }
+  if (exitB && elements.exitBRate) {
+    elements.exitBRate.textContent = String(Math.round((Number(exitB.arrivals_30s || 0) / 30) * 60));
   }
 
   const entAttention = setA.includes("ENT");
@@ -277,6 +303,8 @@ function renderPlan(plan) {
 
   elements.relievedZones.textContent = relieved.length ? relieved.join(", ") : "None";
   elements.newlyFlaggedZones.textContent = newlyFlagged.length ? newlyFlagged.join(", ") : "None";
+  elements.relievedZones.closest(".zone-diff-box")?.classList.toggle("relieved", relieved.length > 0);
+  elements.newlyFlaggedZones.closest(".zone-diff-box")?.classList.toggle("flagged", newlyFlagged.length > 0);
   elements.baselineAttention.textContent = baseAtt.length ? baseAtt.join(", ") : "None";
   elements.planAttention.textContent = planAtt.length ? planAtt.join(", ") : "None";
 }
@@ -370,11 +398,16 @@ function connectStream() {
 }
 
 async function postControl(action, speed = null) {
-  await fetch("/api/v1/sim/control", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(speed === null ? { action } : { action, speed }),
-  });
+  try {
+    const res = await fetch("/api/v1/sim/control", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(speed === null ? { action } : { action, speed }),
+    });
+    if (!res.ok) showToast(`Simulation control failed (${res.status})`);
+  } catch {
+    showToast("Could not reach SAJAK API");
+  }
 }
 
 elements.startButton.addEventListener("click", () => postControl("start"));
@@ -386,21 +419,34 @@ elements.resetButton.addEventListener("click", async () => {
 });
 
 async function controlReplay(action) {
-  await fetch("/api/v1/replay/control", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action }),
-  });
+  try {
+    const res = await fetch("/api/v1/replay/control", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    if (!res.ok) showToast(`Replay control failed (${res.status})`);
+  } catch {
+    showToast("Could not reach SAJAK API");
+  }
 }
 
 elements.replayLoadBtn.addEventListener("click", async () => {
-  await fetch("/api/v1/replay/load", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ replay_id: "s2-entry-surge" }),
-  });
-  state.chartValues = [];
-  showToast("REPLAY / SIMULATED loaded: S2 Entry surge");
+  try {
+    const res = await fetch("/api/v1/replay/load", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ replay_id: "s2-entry-surge" }),
+    });
+    if (!res.ok) {
+      showToast(`Could not load replay (${res.status})`);
+      return;
+    }
+    state.chartValues = [];
+    showToast("REPLAY / SIMULATED loaded: S2 Entry surge");
+  } catch {
+    showToast("Could not reach SAJAK API");
+  }
 });
 elements.replayPlayBtn.addEventListener("click", () => controlReplay("play"));
 elements.replayPauseBtn.addEventListener("click", () => controlReplay("pause"));

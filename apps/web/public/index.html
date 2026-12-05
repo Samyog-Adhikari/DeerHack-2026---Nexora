@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0b1017">
     <title>SAJAK | Venue intelligence</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23203d56'/><text x='16' y='22' text-anchor='middle' font-family='sans-serif' font-weight='bold' font-size='18' fill='%23a8d7ff'>S</text></svg>">
     <link rel="stylesheet" href="./styles.css">
     <script type="module" src="./app.js"></script>
   </head>
@@ -61,7 +62,7 @@
           <article class="metric-card">
             <div class="metric-heading"><span>Total occupancy</span><span class="metric-icon blue">◌</span></div>
             <div class="metric-value" id="totalOccupancy">184</div>
-            <div class="metric-foot"><span class="source-tag">SIMULATED</span><span class="data-age">updated <span class="age">0.0</span>s ago</span></div>
+            <div class="metric-foot"><span class="source-tag">SIMULATED</span><span class="data-age">updated <span id="dataAge" class="age">0.0</span>s ago</span></div>
           </article>
           <article class="metric-card">
             <div class="metric-heading"><span>Attention regions</span><span class="metric-icon amber">◎</span></div>
@@ -118,13 +119,13 @@
                   <g class="zone" id="zoneOutside">
                     <rect x="28" y="150" width="104" height="88" rx="14"/>
                     <text x="80" y="187" text-anchor="middle" class="zone-name">Outside</text>
-                    <text x="80" y="210" text-anchor="middle" class="zone-value">28 people</text>
+                    <text x="80" y="210" text-anchor="middle" class="zone-value"><tspan id="outsideOccupancy">0</tspan> people</text>
                   </g>
                   <g class="zone zone-entrance" id="zoneEntrance">
                     <rect x="160" y="144" width="150" height="104" rx="14"/>
                     <text x="235" y="176" text-anchor="middle" class="zone-name">Registration</text>
-                    <text x="235" y="199" text-anchor="middle" class="zone-value"><tspan id="radarQueue">8</tspan> in queue</text>
-                    <text x="235" y="222" text-anchor="middle" class="zone-caption">IN 20 / MIN · OUT 12 / MIN</text>
+                    <text x="235" y="199" text-anchor="middle" class="zone-value"><tspan id="radarQueue">0</tspan> in queue</text>
+                    <text x="235" y="222" text-anchor="middle" class="zone-caption">IN <tspan id="regInRate">0</tspan> / MIN · OUT <tspan id="regOutRate">0</tspan> / MIN</text>
                     <circle id="attentionRing" class="attention-ring" cx="235" cy="195" r="66" opacity="0"/>
                     <text id="attentionMarker" class="attention-marker" x="289" y="151" opacity="0">!</text>
                   </g>
@@ -140,12 +141,12 @@
                   <g class="zone exit-zone" id="zoneExitA">
                     <rect x="601" y="68" width="96" height="64" rx="12"/>
                     <text x="649" y="96" text-anchor="middle" class="zone-name small">Exit A</text>
-                    <text x="649" y="116" text-anchor="middle" class="zone-caption">IN 7 / MIN</text>
+                    <text x="649" y="116" text-anchor="middle" class="zone-caption">IN <tspan id="exitARate">0</tspan> / MIN</text>
                   </g>
                   <g class="zone exit-zone" id="zoneExitB">
                     <rect x="601" y="268" width="96" height="64" rx="12"/>
                     <text x="649" y="296" text-anchor="middle" class="zone-name small">Exit B</text>
-                    <text x="649" y="316" text-anchor="middle" class="zone-caption">IN 5 / MIN</text>
+                    <text x="649" y="316" text-anchor="middle" class="zone-caption">IN <tspan id="exitBRate">0</tspan> / MIN</text>
                   </g>
                   <g id="particles" aria-hidden="true"></g>
                 </svg>
@@ -186,7 +187,7 @@
               </div>
               <div class="replay-controls">
                 <span class="eyebrow">OFFLINE REPLAY <span id="replayBadge" class="source-tag" hidden>REPLAY / SIMULATED</span></span>
-                <div class="control-buttons" style="margin-top:6px;">
+                <div class="control-buttons">
                   <button class="button button-secondary" id="replayLoadBtn">Load S2 replay</button>
                   <button class="button button-quiet" id="replayPlayBtn" disabled>Play</button>
                   <button class="button button-quiet" id="replayPauseBtn" disabled>Pause</button>
