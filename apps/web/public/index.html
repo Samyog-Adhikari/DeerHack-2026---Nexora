@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b1017">
+    <title>SAJAK | Venue intelligence</title>
+    <link rel="stylesheet" href="./styles.css">
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <a class="brand" href="#overview" aria-label="SAJAK home">
+          <span class="brand-mark">S</span>
+          <span><strong>SAJAK</strong><small>VENUE INTELLIGENCE</small></span>
+        </a>
+        <div class="venue-switcher">
+          <span class="eyebrow">ACTIVE VENUE</span>
+          <strong>DeerHack Hall</strong>
+          <span class="venue-location"><span class="status-dot"></span> Demo environment</span>
+        </div>
+        <nav class="main-nav" aria-label="Main navigation">
+          <a class="nav-link active" href="#overview"><span aria-hidden="true">◉</span> Overview</a>
+          <a class="nav-link" href="#queue"><span aria-hidden="true">≋</span> Queue intelligence</a>
+          <a class="nav-link" href="#planner"><span aria-hidden="true">⊞</span> Staff planner</a>
+          <a class="nav-link" href="#timeline"><span aria-hidden="true">◷</span> Event timeline</a>
+        </nav>
+        <div class="sidebar-bottom">
+          <div class="sidebar-note">
+            <span class="eyebrow">DATA MODE</span>
+            <strong><span class="sim-dot"></span> SIMULATED</strong>
+            <p>This demo uses synthetic values. It does not measure a real crowd.</p>
+          </div>
+          <div class="user-chip"><span class="avatar">O</span><span><strong>Demo Operator</strong><small>Local session</small></span></div>
+        </div>
+      </aside>
+
+      <main id="overview" class="main-content">
+        <header class="topbar">
+          <div>
+            <div class="breadcrumb">Venues <span>/</span> DeerHack Hall</div>
+            <h1>Live venue overview</h1>
+          </div>
+          <div class="topbar-actions">
+            <span class="event-pill"><span class="status-dot"></span><span id="eventStatus">READY</span></span>
+            <span class="clock" id="clock">00:00</span>
+          </div>
+        </header>
+
+        <div class="notice" role="note">
+          <span class="notice-icon" aria-hidden="true">i</span>
+          <p><strong>Demo data:</strong> values are SIMULATED. Capacity, density and attention thresholds are ASSUMPTIONS—not safety limits. Operators make all decisions.</p>
+          <button class="notice-close" id="dismissNotice" aria-label="Dismiss notice">×</button>
+        </div>
+
+        <section class="metric-grid" aria-label="Venue summary">
+          <article class="metric-card">
+            <div class="metric-heading"><span>Total occupancy</span><span class="metric-icon blue">◌</span></div>
+            <div class="metric-value" id="totalOccupancy">184</div>
+            <div class="metric-foot"><span class="source-tag">SIMULATED</span><span class="data-age">updated <span class="age">0.0</span>s ago</span></div>
+          </article>
+          <article class="metric-card">
+            <div class="metric-heading"><span>Attention regions</span><span class="metric-icon amber">◎</span></div>
+            <div class="metric-value" id="attentionCount">0</div>
+            <div class="metric-foot"><span id="attentionText">Not flagged</span><span class="source-tag">SIMULATED</span></div>
+          </article>
+          <article class="metric-card">
+            <div class="metric-heading"><span>Registration queue</span><span class="metric-icon violet">≋</span></div>
+            <div class="metric-value"><span id="queueLength">8</span><small> people</small></div>
+            <div class="metric-foot"><span id="queueGrowthTop">+8 / min</span><span class="source-tag">SIMULATED</span></div>
+          </article>
+          <article class="metric-card">
+            <div class="metric-heading"><span>Service estimate</span><span class="metric-icon teal">◷</span></div>
+            <div class="metric-value" id="waitEstimate">0.7<small> min</small></div>
+            <div class="metric-foot"><span>Queue ÷ service rate</span><span class="source-tag">ESTIMATED</span></div>
+          </article>
+        </section>
+
+        <section class="content-grid">
+          <div class="left-column">
+            <article class="panel radar-panel">
+              <div class="panel-header">
+                <div>
+                  <div class="eyebrow">LIVE SITUATIONAL VIEW</div>
+                  <h2>Venue radar</h2>
+                </div>
+                <div class="radar-header-right">
+                  <span class="source-tag">SIMULATED</span>
+                  <span class="live-indicator"><span class="status-dot"></span><span id="streamStatus">PAUSED</span></span>
+                </div>
+              </div>
+              <div class="radar-wrap">
+                <svg id="radar" viewBox="0 0 720 390" role="img" aria-labelledby="radarTitle radarDesc">
+                  <title id="radarTitle">Schematic venue radar</title>
+                  <desc id="radarDesc">Simulated people move from the entrance through the main hall toward two exits. The registration area may be marked as an attention region.</desc>
+                  <defs>
+                    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
+                      <path d="M 28 0 L 0 0 0 28" fill="none" stroke="#1b2632" stroke-width="1"/>
+                    </pattern>
+                    <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                      <rect width="8" height="8" fill="#222b33"/>
+                      <path d="M 0 0 L 0 8" stroke="#56616b" stroke-width="2"/>
+                    </pattern>
+                    <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+                      <path d="M0,0 L0,6 L6,3 z" fill="#71879b"/>
+                    </marker>
+                  </defs>
+                  <rect x="0" y="0" width="720" height="390" fill="url(#grid)"/>
+                  <path class="route-line" d="M124 195 C145 195 150 195 174 195"/>
+                  <path class="route-line" d="M300 195 C330 195 345 160 374 145"/>
+                  <path class="route-line" d="M300 205 C340 220 348 260 374 269"/>
+                  <path class="route-line" d="M535 145 C570 130 582 112 607 100"/>
+                  <path class="route-line" d="M535 269 C570 270 585 288 607 300"/>
+                  <g class="zone" id="zoneOutside">
+                    <rect x="28" y="150" width="104" height="88" rx="14"/>
+                    <text x="80" y="187" text-anchor="middle" class="zone-name">Outside</text>
+                    <text x="80" y="210" text-anchor="middle" class="zone-value">28 people</text>
+                  </g>
+                  <g class="zone zone-entrance" id="zoneEntrance">
+                    <rect x="160" y="144" width="150" height="104" rx="14"/>
+                    <text x="235" y="176" text-anchor="middle" class="zone-name">Registration</text>
+                    <text x="235" y="199" text-anchor="middle" class="zone-value"><tspan id="radarQueue">8</tspan> in queue</text>
+                    <text x="235" y="222" text-anchor="middle" class="zone-caption">IN 20 / MIN · OUT 12 / MIN</text>
+                    <circle id="attentionRing" class="attention-ring" cx="235" cy="195" r="66" opacity="0"/>
+                    <text id="attentionMarker" class="attention-marker" x="289" y="151" opacity="0">!</text>
+                  </g>
+                  <g class="zone" id="zoneHall">
+                    <rect x="372" y="105" width="166" height="188" rx="16"/>
+                    <text x="455" y="139" text-anchor="middle" class="zone-name">Main Hall</text>
+                    <text x="455" y="163" text-anchor="middle" class="zone-value"><tspan id="hallOccupancy">92</tspan> people</text>
+                    <text x="455" y="183" text-anchor="middle" class="zone-caption">DENSITY <tspan id="hallDensity">0.77</tspan> / M²</text>
+                    <rect x="390" y="201" width="130" height="67" rx="10" class="waiting-zone"/>
+                    <text x="455" y="227" text-anchor="middle" class="zone-caption">WAITING AREA</text>
+                    <text x="455" y="249" text-anchor="middle" class="zone-value small"><tspan id="waitingOccupancy">18</tspan> people</text>
+                  </g>
+                  <g class="zone exit-zone" id="zoneExitA">
+                    <rect x="601" y="68" width="96" height="64" rx="12"/>
+                    <text x="649" y="96" text-anchor="middle" class="zone-name small">Exit A</text>
+                    <text x="649" y="116" text-anchor="middle" class="zone-caption">IN 7 / MIN</text>
+                  </g>
+                  <g class="zone exit-zone" id="zoneExitB">
+                    <rect x="601" y="268" width="96" height="64" rx="12"/>
+                    <text x="649" y="296" text-anchor="middle" class="zone-name small">Exit B</text>
+                    <text x="649" y="316" text-anchor="middle" class="zone-caption">IN 5 / MIN</text>
+                  </g>
+                  <g id="particles" aria-hidden="true"></g>
+                </svg>
+              </div>
+              <div class="radar-footer">
+                <div class="legend">
+                  <span><i class="legend-dot particle-dot"></i> Participant (simulated)</span>
+                  <span><i class="legend-dot attention-dot"></i> Attention region</span>
+                  <span><i class="legend-swatch"></i> Waiting area</span>
+                </div>
+                <span class="radar-footnote">Schematic layout · not to scale</span>
+              </div>
+            </article>
+
+            <article class="panel controls-panel">
+              <div>
+                <div class="eyebrow">SCENARIO</div>
+                <label class="sr-only" for="scenarioSelect">Choose scenario</label>
+                <select id="scenarioSelect">
+                  <option value="S2">S2 · Entry surge</option>
+                  <option value="S1">S1 · Balanced venue</option>
+                  <option value="S3">S3 · Slow exit</option>
+                  <option value="S5">S5 · Registration queue (20 vs 12)</option>
+                </select>
+              </div>
+              <div class="control-buttons">
+                <button class="button button-primary" id="startButton">Start scenario</button>
+                <button class="button button-secondary" id="pauseButton" disabled>Pause</button>
+                <button class="button button-quiet" id="resetButton">Reset</button>
+              </div>
+              <div class="speed-control">
+                <span class="eyebrow">SPEED</span>
+                <div class="segmented" role="group" aria-label="Simulation speed">
+                  <button data-speed="1" aria-pressed="false">1×</button>
+                  <button data-speed="5" aria-pressed="false">5×</button>
+                  <button data-speed="10" aria-pressed="true">10×</button>
+                </div>
+              </div>
+            </article>
+
+            <article id="timeline" class="panel timeline-panel">
+              <div class="panel-header">
+                <div><div class="eyebrow">AUDITABLE ACTIVITY</div><h2>Event timeline</h2></div>
+                <span class="plain-label">LOCAL DEMO LOG</span>
+              </div>
+              <ol id="eventList" class="event-list" aria-live="polite">
+                <li><span class="event-time">00:00</span><span class="event-symbol neutral"></span><span>Demo ready. No live sources connected.</span></li>
+              </ol>
+            </article>
+          </div>
+
+          <div class="right-column">
+            <article id="queue" class="panel queue-panel">
+              <div class="panel-header">
+                <div><div class="eyebrow">SERVICE POINT</div><h2>Queue intelligence</h2></div>
+                <span class="source-tag">SIMULATED</span>
+              </div>
+              <div class="service-point"><span class="service-icon">R</span><span><strong>Registration desk</strong><small>Waiting area: Main Hall</small></span></div>
+              <div class="rate-row"><span>Arrivals</span><strong id="arrivalRate">20 <small>/ min</small></strong></div>
+              <div class="rate-row"><span>Service rate</span><strong id="serviceRate">12 <small>/ min</small></strong></div>
+              <div class="queue-chart" aria-label="Queue trend">
+                <div class="chart-label"><span>Queue trend</span><span class="chart-window">LAST 60 SEC · SIMULATED</span></div>
+                <svg viewBox="0 0 360 94" role="img" aria-label="Queue increasing over time">
+                  <path class="chart-gridline" d="M0 20 H360 M0 48 H360 M0 76 H360"/>
+                  <path id="queueArea" class="chart-area" d="M0,76 L45,72 L90,70 L135,62 L180,57 L225,48 L270,39 L315,28 L360,20 L360,94 L0,94 Z"/>
+                  <path id="queueLine" class="chart-line" d="M0,76 L45,72 L90,70 L135,62 L180,57 L225,48 L270,39 L315,28 L360,20"/>
+                </svg>
+              </div>
+              <div class="queue-summary">
+                <div><span>Net queue growth</span><strong id="queueGrowth">+8 / min</strong></div>
+                <div><span>Estimated wait</span><strong id="queueWait">0.7 min</strong></div>
+                <div><span>Time to clear</span><strong id="clearTime">Not clearing</strong></div>
+              </div>
+              <p class="assumption-note"><span class="assumption-tag">ASSUMPTION</span> Rates are scenario inputs, not measured venue performance.</p>
+            </article>
+
+            <article id="planner" class="panel planner-panel">
+              <div class="panel-header">
+                <div><div class="eyebrow">HUMAN REVIEW</div><h2>Staff planner</h2></div>
+                <span class="source-tag">ESTIMATED</span>
+              </div>
+              <div class="staff-recommendation">
+                <div><span class="eyebrow">SUGGESTED STAFF</span><strong id="suggestedStaff">5</strong></div>
+                <span class="suggestion-label">Suggestion for review</span>
+              </div>
+              <label class="staff-slider-label" for="staffSlider"><span>Current staff</span><strong><span id="staffCount">3</span> people</strong></label>
+              <input id="staffSlider" type="range" min="1" max="8" value="3">
+              <div class="slider-ends"><span>1</span><span>8</span></div>
+              <div class="planner-impact">
+                <span>Projected service</span><strong id="projectedService">12 / min</strong>
+                <span>Projected queue growth</span><strong id="projectedGrowth">+8 / min</strong>
+              </div>
+              <button id="approveButton" class="button button-approve">Approve for review</button>
+              <p class="approval-note">Approval only records this choice in the local demo log. Nothing is sent to attendees.</p>
+            </article>
+
+            <article class="panel compare-panel">
+              <div class="panel-header">
+                <div><div class="eyebrow">SCENARIO COMPARISON</div><h2>Route distribution</h2></div>
+                <span class="source-tag">SIMULATED</span>
+              </div>
+              <div class="compare-row"><span>Baseline</span><strong>Exit A 50% <i>·</i> Exit B 50%</strong></div>
+              <div class="compare-row"><span>Plan for review</span><strong>Exit A 60% <i>·</i> Exit B 40%</strong></div>
+              <div class="route-load">
+                <div><span>Exit A projected load</span><strong>12 / min</strong></div>
+                <div class="load-track"><span style="width: 46%"></span></div>
+                <div><span>Exit B projected load</span><strong>8 / min</strong></div>
+                <div class="load-track"><span style="width: 31%"></span></div>
+              </div>
+              <p class="assumption-note">Scenario for review under stated assumptions. Comparison does not establish route suitability.</p>
+            </article>
+          </div>
+        </section>
+        <footer class="page-footer">SAJAK explains; trained humans decide. <span>All displayed crowd values in this demo are simulated or estimated.</span></footer>
+      </main>
+    </div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>
